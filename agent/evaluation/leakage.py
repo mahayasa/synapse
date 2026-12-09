@@ -96,7 +96,9 @@ def copy_check(basis: pd.DataFrame, synthetic: pd.DataFrame, reference: pd.DataF
         # synthetic and baseline rows are compared with the same reduced reference set. Copies of
         # the baseline rows themselves are then not counted.
         common = [c for c in reference.columns if c in baseline.columns]
-        m = reference[common].merge(baseline[common].drop_duplicates(), on=common, how="left", indicator=True)
+        # compare as text: a column can be all-empty (float) in one table and text in the other
+        as_text = lambda df: df[common].astype(str).reset_index(drop=True)  # noqa: E731
+        m = as_text(reference).merge(as_text(baseline).drop_duplicates(), on=common, how="left", indicator=True)
         shared = (m["_merge"] == "both").to_numpy()
         if shared.any():
             reference = reference[~shared]
@@ -130,13 +132,22 @@ def copy_check(basis: pd.DataFrame, synthetic: pd.DataFrame, reference: pd.DataF
         out["baseline_exact_copy_rate"] = M._exact_rate(co["base"], co["ref"])
         out["baseline_near_copy_rate"] = float((d_b <= thr).mean())
         out["baseline_reference_reproduced_near"] = float((_nn_dist(enc["base"], enc["ref"]) <= thr).mean())
+        # "Reference rows reproduced" grows with the number of rows looking (more rows cover more
+        # space), so the baseline must be scaled to the synthetic sample's size. From the unseen
+        # rows, estimate the chance q that one row lands near one given reference row, then the
+        # chance that at least one of the m synthetic rows does: 1 - (1 - q)^m.
+        from sklearn.neighbors import NearestNeighbors
+        hits = NearestNeighbors().fit(enc["ref"]).radius_neighbors(enc["base"], radius=thr, return_distance=False)
+        pairs = len(enc["base"]) * len(enc["ref"])
+        q = (sum(len(h) for h in hits) + 0.5) / (pairs + 1)      # +0.5: never exactly zero
+        out["baseline_reproduced_expected"] = float(1 - (1 - q) ** len(s))
     # Two ways to leak: many synthetic rows are copies, or many reference rows come back
     # (e.g. all 20 prompt rows reappear among 1,000 synthetic rows). Score the worse one.
     # Only the part above chance counts: by construction about NEAR_QUANTILE of unseen real
     # rows are "near" some row, and small sets (a 20-row prompt) need a binomial allowance.
     ex_s = _excess(out["near_copy_rate"], len(s), out.get("baseline_near_copy_rate", 0.0))
     ex_r = _excess(out["reference_reproduced_near"], len(reference),
-                   out.get("baseline_reference_reproduced_near", 0.0))
+                   out.get("baseline_reproduced_expected", 0.0))
     out["excess_copy_rate"], out["excess_reproduced_rate"] = ex_s, ex_r
     out["score"] = float(1 - min(1.0, max(ex_s, ex_r)))
     return out

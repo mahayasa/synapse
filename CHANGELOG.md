@@ -34,6 +34,8 @@
 - `configs/benchmark_demo.yaml`: an offline demo benchmark (rule-based generator vs SMOTE) on the diabetes demo data.
 
 ### Fixed
+- Copy check: "reference rows reproduced" was compared with a baseline measured on fewer rows, so a large synthetic set looked like it reproduced training rows (example: 1,000 fresh rows vs 100 audit rows scored 0.80). The chance rate is now scaled to the synthetic sample's size (same example: 0.996).
+- Copy check: comparing reference and audit rows failed when a column was all-empty in one table and text in the other.
 - Copy check against the full public dataset: when that dataset also contains the audit rows, the chance baseline was about 100%, so copying the source went almost unpenalized (SMOTE demo: 0.898). Those rows are now left out of the reference for that check (SMOTE demo: 0.376).
 
 ### Changed

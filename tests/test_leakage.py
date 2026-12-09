@@ -121,6 +121,19 @@ class LeakageTests(unittest.TestCase):
         self.assertEqual(fresh["score"], 1.0)
         self.assertLess(copied["score"], 0.2)
 
+    def test_more_synthetic_rows_than_baseline_is_not_a_leak(self):
+        # 3,000 fresh synthetic rows vs a 100-row audit baseline: covering more space must not
+        # look like reproducing training rows. Mixed column types must not break the check either.
+        big = pd.concat([T for T in (self.fresh, patients(2000, 7))], ignore_index=True)
+        audit = self.audit.head(100).copy()
+        audit["note"] = np.nan                               # all-empty column (float) here ...
+        train = self.train.assign(note="x")                  # ... text in the reference
+        c = L.copy_check(self.train, big, train, baseline=audit)
+        self.assertGreater(c["baseline_reproduced_expected"], c["baseline_reference_reproduced_near"])
+        self.assertGreater(c["score"], 0.95)
+        prompt_leak = pd.concat([big, self.prompt], ignore_index=True)
+        self.assertLess(L.copy_check(self.train, prompt_leak, self.prompt, baseline=audit)["score"], 1.0)
+
     def test_too_few_rows_is_skipped(self):
         self.assertIsNone(L.membership_inference(self.train, self.fresh, self.prompt.head(3), self.audit))
 
