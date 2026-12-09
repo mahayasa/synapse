@@ -1,0 +1,81 @@
+# Physiological rules for wearable and exercise data (users, workouts, daily, samples).
+# Apply one table at a time:  --clinical-rules rules/exercise_wearables.yaml:daily
+#
+# STATUS: draft from references/exercise_wearables.md. Not yet reviewed by a domain expert.
+domain: exercise_wearables
+status: draft, not yet reviewed by a domain expert
+reviewed_by: ""
+reviewed_on: ""
+rules:
+  - id: hr_range
+    columns: [hr]
+    when: hr > 0
+    check: between(hr, 30, 230)
+    severity: error
+    source: "domain profile (HR 30-220); zero readings are dropouts, not checked here"
+  - id: resting_hr_range
+    columns: [resting_hr]
+    check: between(resting_hr, 25, 120)
+    severity: error
+    source: "domain profile (resting HR roughly 40-80), widened"
+  - id: max_hr_range
+    columns: [max_hr]
+    check: between(max_hr, 90, 240)
+    severity: error
+    source: physiological limit
+  - id: avg_hr_below_max
+    columns: [avg_hr, max_hr]
+    check: avg_hr <= max_hr
+    severity: error
+    source: "domain profile: avg_hr <= max_hr"
+  - id: steps_range
+    columns: [steps]
+    check: between(steps, 0, 100000)
+    severity: error
+    source: daily steps
+  - id: sleep_range
+    columns: [sleep_minutes]
+    check: between(sleep_minutes, 0, 1440)
+    severity: error
+    source: at most 24 hours in a day
+  - id: sleep_stages_fit
+    columns: [sleep_minutes, sleep_deep_min, sleep_rem_min]
+    check: sleep_deep_min + sleep_rem_min <= sleep_minutes + 5
+    severity: error
+    source: "domain profile: stage minutes sum to total sleep"
+  - id: spo2_range
+    columns: [spo2_avg]
+    check: between(spo2_avg, 70, 100)
+    severity: error
+    source: percentage at most 100
+  - id: hrv_range
+    columns: [hrv_rmssd]
+    check: between(hrv_rmssd, 3, 300)
+    severity: error
+    source: rMSSD in ms
+  - id: workout_positive_duration
+    columns: [duration_s]
+    check: duration_s > 0
+    severity: error
+    source: a session has a duration
+  - id: workout_end_after_start
+    columns: [start_ts, end_ts]
+    check: dt(end_ts) > dt(start_ts)
+    severity: error
+    source: "domain profile"
+  - id: nonnegative_distance_calories
+    columns: [distance_m, calories]
+    check: (distance_m >= 0) & (calories >= 0)
+    severity: error
+    source: cannot be negative
+  - id: running_speed_plausible
+    columns: [sport, distance_m, duration_s]
+    when: (sport == "run") & (duration_s > 0)
+    check: distance_m / duration_s <= 7
+    severity: warning
+    source: "above 7 m/s (25 km/h) sustained is beyond elite running"
+  - id: max_hr_from_age
+    columns: [age, max_hr]
+    check: abs(max_hr - (208 - 0.7 * age)) <= 30
+    severity: warning
+    source: "domain profile: max_hr about 208 - 0.7*age, SD about 8 bpm"

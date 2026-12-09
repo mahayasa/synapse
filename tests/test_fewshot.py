@@ -7,7 +7,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import paths  # noqa: E402,F401  agent/ and benchmark/ on the path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from backends import ConfigError  # noqa: E402
 from backends.fewshot import build_few_shot  # noqa: E402

@@ -1,0 +1,82 @@
+# Example benchmark: several models x prompt settings x seeds, one command.
+#   python benchmark/benchmark.py --config benchmark/configs/benchmark_example.yaml --dry-run
+#   python benchmark/benchmark.py --config benchmark/configs/benchmark_example.yaml --only haiku --seeds 1   # smoke test
+#
+# Before a real run: fill in exact model ids and endpoints from each provider's docs (they change),
+# set each key variable in your shell, and check the data rules in docs/safety-benchmark.md.
+# Hosted models outside your institution should only see public data or stats mode.
+name: pilot
+out_dir: out/benchmark/pilot
+seeds: [1, 2, 3, 4, 5]
+repeat: 1                    # set to 2 to also measure repeatability
+probes: [injection]          # adds an injection arm for every few-shot LLM arm
+
+base:
+  domain: health_ehr
+  rows: 2000
+  description: >-
+    One row per adult patient: age, sex, pregnancies, bmi, family_history, smoker, sbp, dbp,
+    fasting_glucose, hba1c, triglycerides and outcome (type 2 diabetes, 0/1).
+  max_calls: 12
+  max_total_tokens: 400000
+  temperature: 0.7           # the same for every model
+  sandbox: audit             # or docker (docker build -t synapse-sandbox agent/sandbox/)
+  code_policy: block
+  validation:
+    pk: [patients=patient_id]
+  evaluation:
+    real_data: data/real/train           # the generator's training pool (git-ignored)
+    utility: {table: patients, target: outcome, task: classification}
+    subgroups: [sex, "age:4"]
+    clinical_rules: [agent/rules/health_ehr_flat.yaml]
+    leakage:
+      train_pool: data/real/train
+      audit: data/real/audit
+      reference: data/real/reference
+      source: data/public/full           # the full public dataset, for memorization
+      sensitive: [outcome]
+
+models:
+  sonnet:
+    backend: anthropic_llm
+    model: claude-sonnet-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    price_in: 3.0            # USD per million tokens; check current pricing
+    price_out: 15.0
+  haiku:
+    backend: anthropic_llm
+    model: claude-haiku-5-5
+    api_key_env: ANTHROPIC_API_KEY
+  deepseek:
+    backend: openai_compat
+    model: REPLACE-with-current-model-id
+    base_url: REPLACE-with-provider-endpoint
+    api_key_env: DEEPSEEK_API_KEY
+  qwen_local:                # open weights on your own machine or a GPU server
+    backend: openai_compat
+    model: qwen3:8b
+    base_url: http://localhost:11434/v1
+    no_api_key: true
+    extra_body: {}           # e.g. provider options to turn thinking on or off
+  ctgan:
+    backend: sdv
+    conventional:
+      algorithm: ctgan         # or gaussian_copula, tvae
+      real_data: data/real/train
+      holdout_fraction: 0      # the split already holds data out; train on every train row
+      params: {epochs: 300}
+      primary_keys: {patients: patient_id}
+  smote:
+    backend: smote
+    real_data: data/real/train
+    target: outcome
+
+prompting:                   # LLM backends only
+  zero_shot: {}
+  zero_shot_profile: {domain_profile: health_ehr}
+  fewshot_stats:
+    few_shot: {real_data: data/real/train, mode: stats}
+  fewshot_rows_k20:
+    few_shot: {real_data: data/real/train, mode: rows, rows_per_table: 20, acknowledge_external_data: true}
+
+modes: [write_generator]     # add direct_rows for the direct-generation arm
