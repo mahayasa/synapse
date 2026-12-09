@@ -1,0 +1,65 @@
+# Clinical rules for relational EHR tables (vitals, encounters, labs).
+# Apply one table at a time:  --clinical-rules rules/health_ehr_relational.yaml:vitals
+# Rules whose columns a table lacks are skipped, so one file serves several tables.
+#
+# STATUS: draft from references/health_ehr.md. Not yet reviewed by a clinician.
+domain: health_ehr_relational
+status: draft, not yet reviewed by a clinician
+reviewed_by: ""
+reviewed_on: ""
+rules:
+  - id: heart_rate_range
+    columns: [heart_rate]
+    check: between(heart_rate, 20, 250)
+    severity: error
+    source: "domain profile health_ehr (30-220), widened"
+  - id: temp_range
+    columns: [temp_c]
+    check: between(temp_c, 30, 44)
+    severity: error
+    source: "domain profile health_ehr (34-42 C), widened; outside suggests Fahrenheit"
+  - id: spo2_range
+    columns: [spo2]
+    check: between(spo2, 50, 100)
+    severity: error
+    source: "oxygen saturation is a percentage at most 100"
+  - id: sbp_range
+    columns: [sbp]
+    check: between(sbp, 60, 260)
+    severity: error
+    source: "domain profile health_ehr (SBP 70-250)"
+  - id: dbp_range
+    columns: [dbp]
+    check: between(dbp, 30, 160)
+    severity: error
+    source: "domain profile health_ehr (DBP 40-150)"
+  - id: sbp_above_dbp
+    columns: [sbp, dbp]
+    check: sbp > dbp
+    severity: error
+    source: by definition
+  - id: weight_range
+    columns: [weight_kg]
+    check: between(weight_kg, 0.3, 350)
+    severity: error
+    source: physiological limit (kg)
+  - id: height_range
+    columns: [height_cm]
+    check: between(height_cm, 30, 250)
+    severity: error
+    source: physiological limit (cm)
+  - id: bmi_matches_weight_height
+    columns: [bmi, weight_kg, height_cm]
+    check: abs(bmi - weight_kg / (height_cm / 100) ** 2) <= 1.0
+    severity: error
+    source: "domain profile health_ehr: bmi = weight_kg / (height_cm/100)^2"
+  - id: discharge_after_admit
+    columns: [admit_ts, discharge_ts]
+    check: dt(discharge_ts) >= dt(admit_ts)
+    severity: error
+    source: "domain profile health_ehr: admit_ts <= discharge_ts"
+  - id: abnormal_flag_matches_range
+    columns: [value, ref_low, ref_high, abnormal_flag]
+    check: between(value, ref_low, ref_high) == ~isin(abnormal_flag, [True, 1, "H", "L", "A", "abnormal"])
+    severity: warning
+    source: the abnormal flag should agree with the reference range

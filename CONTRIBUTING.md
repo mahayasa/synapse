@@ -5,8 +5,8 @@ Thanks for your interest in Synapse. This is a research prototype; small, well-t
 ## Setup
 
 ```bash
-pip install -r requirements.txt
-pip install -r requirements-optional.txt   # only if you work on the LLM or SDV backends
+pip install -r agent/requirements.txt
+pip install -r agent/requirements-optional.txt   # only if you work on the LLM or SDV backends
 python -m unittest discover tests
 ```
 
@@ -23,7 +23,7 @@ Tests are offline: LLM backends are tested with fake clients, so no API keys or 
 
 ## Adding a backend or a domain profile
 
-- A new generator: see [docs/extending.md](docs/extending.md).
+- A new generator: see [docs/extending.md](agent/docs/extending.md).
 - A new domain: copy the headings of `references/health_ehr.md` (Entities, Realism features, Sanity rules, Typical volumes, Choosing a backend and evaluation notes, Pitfalls) and cite sources for any clinical or physiological constants.
 
 ## Pull requests

@@ -1,0 +1,105 @@
+# Clinical rules for flat, one-row-per-patient tables (Pima-style diabetes and similar).
+# Column names follow references/health_ehr.md and the diabetes example. If your data uses
+# other names, map them in the config:  column_map: {fasting_glucose: Glucose, sbp: BloodPressure}
+#
+# STATUS: draft written from the domain profile and standard adult reference limits.
+# Not yet reviewed by a clinician. Review every rule and its source before using the results
+# in a paper, and record who reviewed it and when below.
+domain: health_ehr_flat
+status: draft, not yet reviewed by a clinician
+reviewed_by: ""
+reviewed_on: ""
+rules:
+  # --- impossible values (errors) ---
+  - id: age_range
+    columns: [age]
+    check: between(age, 0, 120)
+    severity: error
+    source: physiological limit
+  - id: bmi_range
+    columns: [bmi]
+    check: between(bmi, 10, 80)
+    severity: error
+    source: "domain profile health_ehr (BMI 12-70), widened for extreme cases"
+  - id: sbp_range
+    columns: [sbp]
+    check: between(sbp, 60, 260)
+    severity: error
+    source: "domain profile health_ehr (SBP 70-250)"
+  - id: dbp_range
+    columns: [dbp]
+    check: between(dbp, 30, 160)
+    severity: error
+    source: "domain profile health_ehr (DBP 40-150)"
+  - id: sbp_above_dbp
+    columns: [sbp, dbp]
+    check: sbp > dbp
+    severity: error
+    source: "systolic pressure exceeds diastolic by definition"
+  - id: fasting_glucose_range
+    columns: [fasting_glucose]
+    check: between(fasting_glucose, 20, 700)
+    severity: error
+    source: "mg/dL; values outside suggest a unit error (mmol/L x 18 = mg/dL)"
+  - id: hba1c_range
+    columns: [hba1c]
+    check: between(hba1c, 3, 20)
+    severity: error
+    source: "% (NGSP); values outside suggest a unit error (IFCC mmol/mol)"
+  - id: triglycerides_range
+    columns: [triglycerides]
+    check: between(triglycerides, 10, 5000)
+    severity: error
+    source: "mg/dL"
+  - id: insulin_nonnegative
+    columns: [insulin]
+    check: insulin >= 0
+    severity: error
+    source: concentration cannot be negative
+  - id: pregnancies_count
+    columns: [pregnancies]
+    check: (pregnancies >= 0) & (pregnancies <= 25) & (pregnancies % 1 == 0)
+    severity: error
+    source: whole number of pregnancies
+  - id: male_no_pregnancies
+    columns: [sex, pregnancies]
+    when: isin(sex, ["M", "male", "Male", 1])
+    check: pregnancies == 0
+    severity: error
+    source: "domain profile health_ehr (pregnancies, female only)"
+  - id: outcome_binary
+    columns: [outcome]
+    check: isin(outcome, [0, 1, True, False])
+    severity: error
+    source: label must be 0/1
+  # --- implausible but possible (warnings) ---
+  - id: pregnancies_young_age
+    columns: [age, pregnancies]
+    when: pregnancies > 0
+    check: age >= 12
+    severity: warning
+    source: pregnancy below age 12 is extremely rare
+  - id: pregnancies_many_for_age
+    columns: [age, pregnancies]
+    when: age < 25
+    check: pregnancies <= 6
+    severity: warning
+    source: high parity at a young age is rare
+  - id: diabetic_labs_without_label
+    columns: [hba1c, outcome]
+    when: hba1c >= 6.5
+    check: outcome == 1
+    severity: warning
+    source: "ADA criterion HbA1c >= 6.5%; undiagnosed diabetes exists, so only a warning"
+  - id: label_without_any_evidence
+    columns: [hba1c, fasting_glucose, outcome]
+    when: outcome == 1
+    check: (hba1c >= 5.7) | (fasting_glucose >= 100)
+    severity: warning
+    source: "diabetes label with normal HbA1c and fasting glucose (treated patients can look like this)"
+  - id: glucose_hba1c_discordant
+    columns: [hba1c, fasting_glucose]
+    when: fasting_glucose >= 200
+    check: hba1c >= 5.7
+    severity: warning
+    source: "markedly high fasting glucose with normal HbA1c is unusual"

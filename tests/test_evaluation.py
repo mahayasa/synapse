@@ -7,8 +7,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+ROOT = Path(__file__).resolve().parent.parent / "agent"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import paths  # noqa: E402,F401  agent/ and benchmark/ on the path
 sys.path.insert(0, str(ROOT / "scripts"))
 from evaluation import compare, evaluate_dataset, to_markdown  # noqa: E402
 from generator_template import CONFIG, gen_customers, gen_orders, gen_products, make_rng  # noqa: E402

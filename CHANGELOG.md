@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+### Changed: repository layout
+- The repository is split in two. `agent/` is the skill (generation, validation, the full evaluator including the safety checks, the code sandbox, domain profiles, clinical rules, configs and docs) and installs on its own. `benchmark/` is the research harness (`benchmark.py`, `augment.py`, `split_data.py`, `harness/` with the augmentation experiment and probes, benchmark configs, `docs/guide.md` and `docs/plan.md`) and uses `agent/`. Commands now run from the repository root, for example `python agent/run.py --config agent/configs/rules.yaml`.
+- The skill is tool-neutral: `agent/SKILL.md` follows the Agent Skills format read by Claude Code and Codex, no longer names one provider, and runs its scripts by path from the user's project so data and outputs stay there. `agent/AGENTS.md` points tools that read `AGENTS.md` to it.
+- `install_skill.py` installs `agent/` as `synapse` for Claude Code (`~/.claude/skills`), Codex (`~/.agents/skills`), one project (`--project`) or any folder (`--dest`), by copy or symlink.
+- Root `AGENTS.md` (with `CLAUDE.md` importing it) gives coding agents the layout and rules for working on the repository: `agent/` must never import from `benchmark/`.
+- `tests/paths.py` puts both parts on the import path; `tests/test_layout.py` checks the layout rules and that an installed copy runs from another folder.
+- Requirements moved to `agent/requirements*.txt`; CI updated.
+- The rule-based generator is no longer a benchmark arm (it stays in the skill for ordinary generation). The demo benchmark compares a Gaussian copula with SMOTE; the CTGAN arm of `benchmark_example.yaml` now uses the `conventional:` block the SDV backend reads, and both set `holdout_fraction: 0` so every training row counts as seen in the membership tests.
+
+### Added
+- Leakage checks (`evaluation/leakage.py`), reported separately from the composite:
+  - copy check against the few-shot prompt rows, the training pool and the full public source dataset (catches rows memorized in pretraining), with exact and near copies, reference rows reproduced, and an audit-split chance baseline with a binomial allowance for small sets;
+  - membership inference with two distance attacks (`dcr`, `dcr_ratio`), worst-case AUC with a bootstrap 95% CI, TPR at 1% and 10% FPR.
+- `evaluate.py` flags `--train-pool`, `--audit`, `--reference`, `--source`, `--prompt-rows`, `--prompt-config`; `leakage:` block in the `evaluation:` config; a leakage column in the leaderboard.
+- `backends.fewshot.prompt_rows()` rebuilds the exact rows a `rows`-mode prompt shows, so they can be checked without writing real rows to disk; `run.py` checks them automatically.
+- 10 offline tests on constructed cases (fresh data, copied training data, noisy copies, leaked prompt rows, memorized public data).
+- Subgroup metrics (`evaluation/subgroups.py`), reported separately from the composite: group shares and missing groups, fidelity inside each group, and TSTR utility per group with the gap the synthetic data adds over the real-data gap. Numeric columns are banded at real quantiles. `evaluate.py --subgroups sex age:4`, `subgroups:` in the `evaluation:` config, and a subgroups column in the leaderboard.
+- `metrics.tstr_models` and `metrics.tstr_scores` split the TSTR test so it can be scored on any subset of the real test rows; `utility` results are unchanged.
+- 8 offline tests on constructed cases (fair data, an erased group, a shrunk minority, one group's relationships destroyed, age bands, small groups).
+- Attribute-inference test (`--sensitive`): nearest-synthetic-row guess of a sensitive column, member advantage beyond sampling noise.
+- Clinical-rule checker (`evaluation/clinical.py`, `--clinical-rules`, `clinical_rules:`): YAML rule files with error and warning severities, column maps, the real data's own violation rate as the baseline; draft rule files `rules/health_ehr_flat.yaml`, `rules/health_ehr_relational.yaml`, `rules/exercise_wearables.yaml` (not yet reviewed by a clinician).
+- Augmentation experiment (`augment.py`, `evaluation/augmentation.py`): real + synthetic training across real-data fractions, mixes (ratios and class balancing), models and seeds, tested on real holdout rows; AUROC, AUPRC, Brier score and calibration error, per subgroup, with paired gains over real-only.
+- SMOTE backend (`backend: smote`) and SMOTE baseline arm in the augmentation experiment.
+- Code safety for model-written code (`backends/sandbox.py`): static scan with severities, `code_policy: block|warn`, runtime audit hook blocking network, subprocesses and writes outside the output folder (`sandbox: audit`, default), Docker isolation (`sandbox: docker`, `sandbox/Dockerfile`); per-attempt findings and blocked events in `run_log.json`.
+- Benchmark runner (`benchmark.py`, `configs/benchmark_example.yaml`): models × prompting × modes × seeds, resume, failures recorded as results, cost columns, `results.csv`, `leaderboard.md`, manifest; prompt-injection probe and repeatability (`evaluation/probes.py`).
+- Omics metrics for gene x sample matrices (`evaluation/omics.py`, `--omics`) and time-series metrics per entity (`evaluation/timeseries.py`, `--timeseries`).
+- `split_data.py`: stratified or grouped train / audit / reference / holdout split with a manifest.
+- LLM backends: reasoning text (`<think>` blocks) removed before use, `max_retries`, `request_timeout`, `extra_body` for OpenAI-compatible servers, `served_model` and `reasoning_chars_removed` in the run log, malformed `direct_rows` chunks counted.
+- `docs/safety-benchmark.md`: the full research workflow.
+- `configs/benchmark_demo.yaml`: an offline demo benchmark (rule-based generator vs SMOTE) on the diabetes demo data.
+
+### Fixed
+- Copy check against the full public dataset: when that dataset also contains the audit rows, the chance baseline was about 100%, so copying the source went almost unpenalized (SMOTE demo: 0.898). Those rows are now left out of the reference for that check (SMOTE demo: 0.376).
+
+### Changed
+- Model-written code now runs under the runtime audit by default (`sandbox: audit`) and scripts with high-severity findings are not run (`code_policy: block`). Set `sandbox: none` and `code_policy: warn` for the previous behaviour.
+
 ## 0.2.0 (2026-11-19) - few-shot from example data
 
 ### Added

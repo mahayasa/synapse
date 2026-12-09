@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import paths  # noqa: E402,F401  agent/ and benchmark/ on the path
 from backends import BudgetExceeded, ConfigError, get_backend  # noqa: E402
 from backends.common import extract_code, get_api_key, run_script, scrubbed_env  # noqa: E402
 from backends.llm import AnthropicBackend, LLMClient  # noqa: E402

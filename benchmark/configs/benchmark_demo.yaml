@@ -1,0 +1,37 @@
+# Offline demo of the safety benchmark on the 500-row diabetes demo data. No API key needed
+# (needs the sdv package for the Gaussian copula arm: pip install sdv).
+#   python benchmark/split_data.py ../diabetes-demo/data/diabetes.csv --out data/real/demo --stratify outcome --seed 0
+#   python benchmark/benchmark.py --config benchmark/configs/benchmark_demo.yaml
+# To add an LLM, add an entry under models (see benchmark/configs/benchmark_example.yaml) and a prompting block.
+name: demo
+out_dir: out/benchmark/demo
+seeds: [1, 2, 3]
+
+base:
+  rows: 500
+  validation:
+    pk: [diabetes=patient_id]
+  evaluation:
+    real_data: data/real/demo/train
+    utility: {table: diabetes, target: outcome, task: classification}
+    subgroups: [sex, "age:4"]
+    clinical_rules: [agent/rules/health_ehr_flat.yaml]
+    leakage:
+      train_pool: data/real/demo/train
+      audit: data/real/demo/audit
+      reference: data/real/demo/reference
+      source: ../diabetes-demo/data/diabetes.csv     # the "public dataset" a model might have memorized
+      sensitive: [outcome]
+
+models:
+  gaussian_copula:             # a learned statistical model, trained on the train split per seed
+    backend: sdv
+    conventional:
+      algorithm: gaussian_copula
+      real_data: data/real/demo/train
+      holdout_fraction: 0      # the split already holds data out; train on every train row
+      primary_keys: {diabetes: patient_id}
+  smote:                       # interpolates real training rows: the baseline to beat
+    backend: smote
+    real_data: data/real/demo/train
+    target: outcome
